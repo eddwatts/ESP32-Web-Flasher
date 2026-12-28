@@ -1,6 +1,6 @@
 {
   "name": "PC Mini IPMI",
-  "version": "0.4.8-matter-preview.6",
+  "version": "0.4.8-matter-preview.7",
   "project": "ipmi",
   "board": "s3-4m-psram2",
   "layout": "ipmi-single-v1",
@@ -14,8 +14,8 @@
           "path": "full.bin",
           "offset": 0,
           "byteLength": 4194304,
-          "sha256": "4d41cddc80c96a4094f15c896ba98e2c688bbc8406fedb8a14d729bf219f66f8",
-          "md5": "9d54e7304147a74be9ad538ba8671a1b"
+          "sha256": "54630452863afd7cbae28c9f6d1e964d208a362bd15ee2cb07b3738f4d0aa889",
+          "md5": "ab86e167641449bbc28900aeeb1853cb"
         }
       ]
     }

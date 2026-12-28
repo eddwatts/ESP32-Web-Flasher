@@ -20,15 +20,11 @@
   },
   "ipmi": {
     "name": "PC Mini IPMI",
-    "version": "0.4.8-matter-preview.6",
+    "version": "0.4.8-matter-preview.7",
     "boards": [
       {
         "id": "s3-4m-psram2",
         "name": "ESP32-S3 Zero \u00b7 4 MB flash / 2 MB QSPI PSRAM"
-      },
-      {
-        "id": "s3-4m",
-        "name": "ESP32-S3 \u00b7 4 MB flash / no PSRAM"
       }
     ],
     "flipped": false

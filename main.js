@@ -9,6 +9,7 @@ const ui = {
 };
 let catalog = {};
 let revision = 0;
+let unsupportedIPMILink = false;
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 const selectedKey = () => {
   const project = ui.project.value;
@@ -45,15 +46,14 @@ async function render({resetAck=false,resetBoard=false}={}){
   if(!entry)return;
   if(resetBoard)setOptions(entry.boards);
   ui.boardRow.hidden=false;
-  $('#migration-mode').hidden=p!=='ipmi';
-  if(p!=='ipmi'&&mode()==='migrate')$('input[value="update"]').checked=true;
   ui.orientationRow.hidden=!entry.flipped;
   if(!entry.flipped)ui.orientation.value='normal';
-  const isFull=mode()==='full',isMigration=mode()==='migrate';
+  const isFull=mode()==='full';
+  ui.ack.disabled=p==='ipmi'&&(unsupportedIPMILink||!entry.boards.length);
   ui.ackText.textContent=isFull
-   ?'I have backed up any important data. I understand that the full install may erase settings, pairing, logs, and files.'
+   ?(p==='ipmi'?'I confirm this is a 4 MB flash / 2 MB QSPI PSRAM Mini IPMI board, and understand that full flash may erase settings, pairing and history.':'I have backed up any important data. I understand that the full install may erase settings, pairing, logs, and files.')
    :p==='ipmi'
-     ?'I confirm this is my matching Mini IPMI board, the PC is safe with control/thermal protection temporarily unavailable, and other serial programs are closed.'
+     ?'I confirm this is my 4 MB flash / 2 MB QSPI PSRAM Mini IPMI board, the PC is safe with control/thermal protection temporarily unavailable, and other serial programs are closed.'
      :'I confirm the device already runs this project, board variant, and compatible flash partition layout.';
   const title=`${entry.name} · ${entry.version}`;
   const hint=p==='stats'
@@ -61,11 +61,16 @@ async function render({resetAck=false,resetBoard=false}={}){
              : 'Update is ONLY for an existing PC Stats installation with the matching partition table and board variant. It writes the application at 0x10000 and does not fix missing or incompatible log partitions.')
    :p==='emoji'
     ? (isFull?'Full installation can erase EmojiPad profiles, cached sounds, and stored macros. Back up first.':'Update is ONLY for a matching EmojiPad firmware and board; it will not convert PC Stats Display safely.')
-    : (isFull?'Mini IPMI full flash may reset Wi-Fi, Matter pairing, login settings and lock configuration. Never flash an unknown ESP32-S3 device just because its chip matches.':isMigration?'One-time conversion from the exact preview.4/.5 layout. Verify the connected device, privately back up its data partitions, then write the application and new partition table. Do not use full flash to migrate.':'Update writes only the application at 0x10000 after verifying the connected board already uses the single-app layout. Wi-Fi, login, Matter and power history are untouched.');
+    : (isFull?'Mini IPMI full flash requires the ESP32-S3 with 4 MB flash and 2 MB QSPI PSRAM. It may reset Wi-Fi, Matter pairing, login settings and lock configuration. Never flash an unknown ESP32-S3 device just because its chip matches.':'Update verifies the ESP32-S3 has 4 MB flash, 2 MB PSRAM and the single-app layout, then writes only the application at 0x10000. Wi-Fi, login, Matter and power history are untouched.');
   ui.notice.textContent=`${title}. ${hint}`;
   ui.notice.classList.toggle('warning',isFull||p==='ipmi');
   ui.install.replaceChildren();
   ui.status.textContent='';
+  if(p==='ipmi'&&!entry.boards.length){ui.ack.checked=false;ui.status.textContent='Supported Mini IPMI firmware catalog entry missing. No flash operation enabled.';return;}
+  if(p==='ipmi'&&unsupportedIPMILink){
+    ui.ack.checked=false;
+    ui.status.textContent='The board requested by this link is no longer supported by the published IPMI firmware. Use your own matching local build; no flash operation enabled. Open the flasher without the old board link to choose a supported device.';return;
+  }
   if(!ui.ack.checked){ui.status.textContent='Confirm the selected operation to check the available firmware image.';return;}
   const key=selectedKey();
   const selectedMode=mode();const path=`firmware/${key}/${selectedMode}.json`;
@@ -74,10 +79,10 @@ async function render({resetAck=false,resetBoard=false}={}){
     const manifest=await loadIfPresent(path);
     if(p==='ipmi'){
       const ipmi=await import('./ipmi-usb.mjs');
-      const files=await ipmi.loadParts(manifest,ui.board.value,selectedMode,new URL(path,location.href));
+      const files=await ipmi.loadParts(manifest,ui.board.value,selectedMode,new URL(path,location.href),entry.version);
       if(seq!==revision)return;
       if(!isFull){
-        const button=document.createElement('button');button.textContent=isMigration?'Connect & migrate over USB':'Connect & update over USB';
+        const button=document.createElement('button');button.textContent='Connect & update over USB';
         const log=document.createElement('pre');log.setAttribute('aria-live','polite');
         let working=false;
         button.addEventListener('click',async()=>{
@@ -116,6 +121,7 @@ async function render({resetAck=false,resetBoard=false}={}){
 async function start(){
   try{catalog=await loadIfPresent('catalog.json');}
   catch(e){ui.status.textContent='Cannot load catalog.json; host with GitHub Pages or a local HTTP server.';return;}
+  if(catalog.ipmi)catalog.ipmi.boards=catalog.ipmi.boards.filter(b=>b.id==='s3-4m-psram2');
   ui.project.addEventListener('change',()=>render({resetAck:true,resetBoard:true}));
   ui.board.addEventListener('change',()=>render({resetAck:true}));
   ui.orientation.addEventListener('change',()=>render({resetAck:true}));
@@ -123,9 +129,11 @@ async function start(){
   ui.ack.addEventListener('change',()=>render());
   const params=new URLSearchParams(location.search);
   if(Object.hasOwn(catalog,params.get('project')))ui.project.value=params.get('project');
+  const requestedBoard=params.get('board');
+  unsupportedIPMILink=ui.project.value==='ipmi'&&params.has('board')&&!catalog.ipmi.boards.some(b=>b.id===requestedBoard);
   setOptions(catalog[ui.project.value].boards);
   if(catalog[ui.project.value].boards.some(b=>b.id===params.get('board')))ui.board.value=params.get('board');
-  if(['full','update','migrate'].includes(params.get('mode'))&&(params.get('mode')!=='migrate'||ui.project.value==='ipmi'))document.querySelector(`input[name="mode"][value="${params.get('mode')}"]`).checked=true;
+  if(['full','update'].includes(params.get('mode')))document.querySelector(`input[name="mode"][value="${params.get('mode')}"]`).checked=true;
   render({resetAck:true});
 }
 start();

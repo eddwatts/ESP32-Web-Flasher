@@ -1,31 +1,56 @@
-# PC Mini IPMI preview.6 web flasher overlay
+# PC Mini IPMI preview.7 web flasher overlay
 
-Copy these files into the **root** of your existing ESP32-Web-Flasher GitHub Pages repository (where index.html and catalog.json are). Do not delete the existing firmware directory. The existing PC Stats Display and EmojiPad manifest paths and catalog versions are retained. No published image is included or removed.
+Copy the overlay files into the root of your existing ESP32-Web-Flasher GitHub
+Pages repository. Existing Stats Display and EmojiPad projects keep their
+manifest paths. If their catalog entries changed since preview.6, merge only
+the IPMI catalog entry rather than reverting those projects. No firmware
+binaries are included. Existing preview.6 boards use **Update**, not Full flash. The partition table has not changed. Only the 4 MB flash / 2 MB QSPI PSRAM
+IPMI target is published. No-PSRAM builds are custom/local only; the firmware
+retains its internal-RAM fallback. Links selecting the retired board are refused.
 
-The dashboard can deep-link to:
+The updater still verifies chip/flash size/security and the exact single-app
+partition table, app offset/hash, and preserved NVS/history. It now compares
+manifest version to the selected project's catalog version, so future catalog
+updates no longer require editing a hard-coded JS version. Full flash erases
+data. The one-time migration mode has been retired; Update refuses any other
+partition layout. Only full.json/full.bin and update.json/app.bin are staged.
+Remove old migrate.json and partitions.bin from previously staged IPMI folders
+when replacing them; the full image already includes the partition table.
 
-- `?project=ipmi&board=s3-4m-psram2&mode=update`
-- `?project=ipmi&board=s3-4m&mode=update`
-- `?project=ipmi&board=s3-4m-psram2&mode=migrate`
+## Stage the single supported build after successful compile
 
-Select the physical board accurately. The site never bypasses acknowledgement. Update and Migrate use a pinned local esptool-js 0.5.7 bundle; no full erase. Migration reads the actual dual/MD5 table, checks chip/size/eFuse state, verifies data via repeated reads, downloads a private backup, then writes application before table, and verifies both data partitions before attempting reset. Update accepts only the exact single layout and writes just app. Full remains a deliberate clean/recovery install with ESP Web Tools; it erases settings.
-
-The public flasher cannot identify all board wiring or verify the physical PC is safe. Close other serial programs and isolate the controller from PC control wiring for tests. Use Chrome/Edge with Web Serial over HTTPS. USB serial re-enumeration may require a manual reset. The browser preserving-flash path is mocked-tested, not tested on physical hardware; the CLI in the firmware source is the fallback.
-
-## Stage the firmware
-
-Compile preview.6 for each supported variant and stage via the included `tools/stage_ipmi_single.py` (identical to the firmware source utility):
+From the Mini IPMI repository, compile only the PSRAM-enabled preview.7 build
+(`$buildPSRAM`). The following commands move the existing staged PSRAM folder
+and retired no-PSRAM folder to private temporary storage outside Git before
+staging the one supported build. Adjust the site repo path:
 
 ```powershell
-py .\tools\stage_ipmi_single.py --build-dir "$build" --site-dir . --board s3-4m-psram2
+$site = "C:\pc-mini-ipmi\github\ESP32-Web-Flasher"
+$backup = Join-Path $env:TEMP ("ipmi-web-backup-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+New-Item -ItemType Directory -Path $backup -ErrorAction Stop | Out-Null
+foreach ($board in @("ipmi-s3-4m-psram2","ipmi-s3-4m")) {
+    $old = Join-Path "$site\firmware" $board
+    if (Test-Path $old) { Move-Item $old $backup -ErrorAction Stop }
+}
+py "$site\tools\stage_ipmi_single.py" --build-dir "$buildPSRAM" --site-dir "$site"
+if ($LASTEXITCODE -ne 0) { throw "PSRAM staging failed; do not publish" }
 ```
 
-A separate PSRAM-disabled build can be staged with `--board s3-4m`. The script checks full app checksums, image SHA where present, release version, exact partition table, merged consistency, and empty NVS/history in the public full image. It will not overwrite an existing target directory. It does not publish. Do not stage build outputs unless compilation succeeded and the chosen variant matches.
+If staging fails, keep the old directories backed up and restore them before
+publishing any change. The staging tool requires the Arduino CLI build.options.json
+with PSRAM=enabled; keep the complete build directory rather than copying only
+the .bin files. Missing or mismatching build metadata stops staging. Test locally:
 
-Test on hardware before committing. Once happy, git add the overlay and the new `firmware/ipmi-s3-4m-*` directory/directories, commit and push using your usual GitHub Pages procedure. Other projects remain unchanged. The old build-all kit's Mini IPMI publishing logic predates the single-app layout; use this dedicated staging command for IPMI. Do not run old IPMI staging over this layout.
+```powershell
+py -m http.server 8000 --bind 127.0.0.1 --directory "$site"
+```
 
-The migration backup JSON contains private credentials and history: do not add it to the repo. The backup encodes the table, NVS and history with SHA256 per region, and is not a full firmware rollback. If migration cannot complete, use the separate CLI migration and recovery guidance in the preview.6 firmware notes. Do not full-flash an already configured board to recover if preserving its settings is required.
+Open http://localhost:8000/?project=ipmi&board=s3-4m-psram2&mode=update in desktop
+Chrome/Edge. Close other serial programs; make the PC safe. Select Update.
+After the single PSRAM variant stages and testing succeeds, commit the changed
+overlay, the new ipmi-s3-4m-psram2 firmware folder and removal of the obsolete
+ipmi-s3-4m folder (force-add .bin only inside the verified directory if ignored); push the Pages publishing branch using your normal
+Git workflow. Do not commit private backups, credentials or partial binaries.
 
-Local tests: `node flasher-tests.mjs`. Serve through localhost or Pages to exercise the front end (do not use file://).
-
-Vendor: esptool-js 0.5.7, Apache-2.0, bundled pako MIT/zlib. Unmodified distribution from https://unpkg.com/esptool-js@0.5.7/bundle.js ; sources https://github.com/espressif/esptool-js/tree/v0.5.7 . License included under vendor/.
+Local tests: `node flasher-tests.mjs`, `node flasher-ui-tests.mjs`. The esptool-js 0.5.7 vendor bundle is
+unchanged from preview.6 (Apache-2.0). See vendor/license for attribution.

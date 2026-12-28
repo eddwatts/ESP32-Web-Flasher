@@ -1,4 +1,4 @@
-"""Shared exact flash layout and firmware validation for preview.6."""
+"""Shared exact flash layout and firmware validation for preview.7."""
 import hashlib
 import struct
 from pathlib import Path
@@ -15,8 +15,9 @@ SINGLE = [("ipmi_hist", 1, 2, *HISTORY, 0),
 DUAL = [SINGLE[0], ("otadata", 1, 0, 0xe000, 0x2000, 0),
         ("app0", 0, 0x10, APP, 0x1f0000, 0),
         ("app1", 0, 0x11, 0x200000, 0x1f0000, 0), SINGLE[-1]]
-VERSION = "0.4.8-matter-preview.6"
-BOARDS = ("s3-4m", "s3-4m-psram2")
+VERSION = "0.4.8-matter-preview.7"
+SUPPORTED_BOARD = "s3-4m-psram2"
+BOARDS = (SUPPORTED_BOARD,)
 LAYOUT = "ipmi-single-v1"
 
 def table_bytes(layout, size=0x1000):
