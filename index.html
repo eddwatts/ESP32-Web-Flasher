@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>DIY ESP32-S3 Firmware Flasher</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <script defer src="main.js"></script>
+</head>
+<body>
+ <main class="layout">
+  <header><div class="eyebrow">DIY · OPEN SOURCE · ESP32-S3</div><h1>Flash your device</h1>
+  <p class="lead">A single installer for <strong>PC Mini IPMI</strong>, <strong>PC Stats Display</strong> and <strong>EmojiPad</strong>. Flash locally from your browser using a USB cable.</p></header>
+  <section class="panel" aria-labelledby="choose-heading">
+   <h2 id="choose-heading">1. Choose the firmware</h2>
+   <label for="project">Project</label>
+   <select id="project"><option value="stats">PC Stats Display</option><option value="ipmi">PC Mini IPMI</option><option value="emoji">EmojiPad</option></select>
+   <div id="board-row"><label for="board">Device / touchscreen</label><select id="board"></select></div>
+   <div id="orientation-row"><label for="orientation">Screen orientation</label><select id="orientation"><option value="normal">Normal</option><option value="flipped">Rotated 180°</option></select></div>
+   <h2>2. Choose the operation</h2>
+   <div class="mode-grid">
+    <label class="mode"><input type="radio" name="mode" value="update" checked><span><strong>Update</strong><small>Same project and board. Intended to preserve existing settings.</small></span></label>
+    <label class="mode"><input type="radio" name="mode" value="full"><span><strong>Full flash</strong><small>Initial installation or recovery. May erase settings, logs and files.</small></span></label>
+   </div>
+   <div id="notice" class="notice" role="status"></div>
+   <div class="confirm"><label><input type="checkbox" id="ack"> <span id="ack-text">I confirm this is the same project and board, with a compatible partition layout.</span></label></div>
+   <div id="install-area" class="install-area" aria-live="polite"></div>
+   <p id="status" class="status" role="status"></p>
+  </section>
+  <section class="help"><h2>Before connecting</h2>
+  <ol><li>Use a USB data cable and disconnect any program holding the serial port (including the sensor service, if needed).</li>
+  <li>Check the exact board variant and storage size. The current builds target ESP32-S3 devices, but are <strong>not</strong> interchangeable.</li>
+  <li>Back up settings and flash-resident data before changing project or performing a full install.</li>
+  <li>If flashing cannot connect, hold <strong>BOOT</strong> while tapping <strong>RESET</strong>, then retry.</li></ol>
+  <p>Works over HTTPS with a compatible Web Serial browser (typically desktop Chrome or Edge). No PHP, account, or server-side device access is needed.</p>
+  </section>
+  <footer><a href="https://github.com/eddwatts/PC-Mini-IPMI">PC Mini IPMI</a><a href="https://github.com/eddwatts/PC-Stats-Display">PC Stats Display</a><a href="https://github.com/eddwatts">More projects</a><span>Firmware is selected manually; ESP32-S3 chip detection cannot identify the touchscreen or project.</span></footer>
+ </main>
+</body>
+</html>

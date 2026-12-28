@@ -1,0 +1,12 @@
+{
+  "stats": {"name":"PC Stats Display", "version":"v0.6.3-preview.1", "boards": [
+    {"id":"n","name":"JC4827W543N — display only"},
+    {"id":"r","name":"JC4827W543R — resistive touch"},
+    {"id":"c","name":"JC4827W543C — capacitive touch"}
+  ], "flipped": true},
+  "ipmi": {"name":"PC Mini IPMI", "version":"v0.4.7-preview.1", "boards":[{"id":"s3-zero","name":"ESP32-S3 Zero — 4 MB flash"}], "flipped":false},
+  "emoji": {"name":"EmojiPad", "version":"preview", "boards":[
+    {"id":"c","name":"JC4827W543C — capacitive touch"},
+    {"id":"r","name":"JC4827W543R — resistive touch"}
+  ], "flipped":false}
+}
