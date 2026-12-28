@@ -1,0 +1,17 @@
+{
+  "name": "EmojiPad emoji-c",
+  "version": "10.17.3",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "update.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

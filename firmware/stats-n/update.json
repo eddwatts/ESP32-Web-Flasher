@@ -1,0 +1,17 @@
+{
+  "name": "PC Stats Display stats-n",
+  "version": "0.6.3-preview.1",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "update.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}
