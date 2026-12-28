@@ -44,32 +44,57 @@ async function render({resetAck=false,resetBoard=false}={}){
   const p=ui.project.value;const entry=catalog[p];
   if(!entry)return;
   if(resetBoard)setOptions(entry.boards);
-  ui.boardRow.hidden=(p==='ipmi');
+  ui.boardRow.hidden=false;
+  $('#migration-mode').hidden=p!=='ipmi';
+  if(p!=='ipmi'&&mode()==='migrate')$('input[value="update"]').checked=true;
   ui.orientationRow.hidden=!entry.flipped;
   if(!entry.flipped)ui.orientation.value='normal';
-  const isFull=mode()==='full';
+  const isFull=mode()==='full',isMigration=mode()==='migrate';
   ui.ackText.textContent=isFull
    ?'I have backed up any important data. I understand that the full install may erase settings, pairing, logs, and files.'
-   :'I confirm the device already runs this project, board variant, and compatible flash partition layout.';
+   :p==='ipmi'
+     ?'I confirm this is my matching Mini IPMI board, the PC is safe with control/thermal protection temporarily unavailable, and other serial programs are closed.'
+     :'I confirm the device already runs this project, board variant, and compatible flash partition layout.';
   const title=`${entry.name} · ${entry.version}`;
   const hint=p==='stats'
    ? (isFull ? 'Full installation writes a merged image. Changing from EmojiPad can destroy the previous filesystem, calibration and logs. Choose erase data when prompted if you want a completely clean install.'
              : 'Update is ONLY for an existing PC Stats installation with the matching partition table and board variant. It writes the application at 0x10000 and does not fix missing or incompatible log partitions.')
    :p==='emoji'
     ? (isFull?'Full installation can erase EmojiPad profiles, cached sounds, and stored macros. Back up first.':'Update is ONLY for a matching EmojiPad firmware and board; it will not convert PC Stats Display safely.')
-    : (isFull?'Mini IPMI full flash may reset Wi-Fi, Matter pairing, login settings and lock configuration. Never flash an unknown ESP32-S3 device just because its chip matches.':'Mini IPMI has dual OTA slots. For ordinary updates, use Firmware Update in the device web dashboard; writing at a fixed USB offset can target the wrong slot.');
+    : (isFull?'Mini IPMI full flash may reset Wi-Fi, Matter pairing, login settings and lock configuration. Never flash an unknown ESP32-S3 device just because its chip matches.':isMigration?'One-time conversion from the exact preview.4/.5 layout. Verify the connected device, privately back up its data partitions, then write the application and new partition table. Do not use full flash to migrate.':'Update writes only the application at 0x10000 after verifying the connected board already uses the single-app layout. Wi-Fi, login, Matter and power history are untouched.');
   ui.notice.textContent=`${title}. ${hint}`;
   ui.notice.classList.toggle('warning',isFull||p==='ipmi');
   ui.install.replaceChildren();
   ui.status.textContent='';
   if(!ui.ack.checked){ui.status.textContent='Confirm the selected operation to check the available firmware image.';return;}
-  if(p==='ipmi'&&!isFull){ui.status.textContent='Use the built-in authenticated Mini IPMI web updater for normal upgrades. The browser USB update option is disabled for safety.';return;}
   const key=selectedKey();
-  const path=`firmware/${key}/${mode()}.json`;
+  const selectedMode=mode();const path=`firmware/${key}/${selectedMode}.json`;
   ui.status.textContent='Checking published firmware…';
   try{
     const manifest=await loadIfPresent(path);
-    const part=verifyManifest(manifest,p,mode());
+    if(p==='ipmi'){
+      const ipmi=await import('./ipmi-usb.mjs');
+      const files=await ipmi.loadParts(manifest,ui.board.value,selectedMode,new URL(path,location.href));
+      if(seq!==revision)return;
+      if(!isFull){
+        const button=document.createElement('button');button.textContent=isMigration?'Connect & migrate over USB':'Connect & update over USB';
+        const log=document.createElement('pre');log.setAttribute('aria-live','polite');
+        let working=false;
+        button.addEventListener('click',async()=>{
+          if(working)return;working=true;button.disabled=true;
+          const controls=[ui.project,ui.board,ui.orientation,ui.ack,...document.querySelectorAll('input[name="mode"]')];
+          controls.forEach(c=>c.disabled=true);
+          const beforeUnload=e=>{e.preventDefault();e.returnValue='';};
+          window.addEventListener('beforeunload',beforeUnload);
+          try{
+            await ipmi.flashConnected(files,selectedMode,manifest.board,msg=>{ui.status.textContent=msg;},msg=>{log.textContent=(log.textContent+msg).slice(-6000);log.scrollTop=log.scrollHeight;});
+          }catch(e){ui.status.textContent='Stopped: '+e.message;console.error(e);}
+          finally{controls.forEach(c=>c.disabled=false);window.removeEventListener('beforeunload',beforeUnload);working=false;button.disabled=false;}
+        });
+        ui.install.replaceChildren(button,log);ui.status.textContent='Verified firmware files. Connect the matching USB device; no flash writes occur until the layout is verified and you confirm.';return;
+      }
+    }
+    const part=verifyManifest(manifest,p,selectedMode);
     const binURL=new URL(part,new URL(path,location.href));
     if(binURL.origin!==location.origin)throw Error('Firmware must be hosted alongside this site.');
     const response=await fetch(binURL,{method:'HEAD',cache:'no-store'});
@@ -84,7 +109,7 @@ async function render({resetAck=false,resetBoard=false}={}){
     ui.status.textContent=`Ready for ${key}. Select the correct USB serial port. Check the erase-data choice in the install dialog.`;
   }catch(e){
     if(seq!==revision)return;
-    ui.status.textContent='Not published yet: the signed-off firmware binary and manifest must be added to this GitHub Pages site before flashing is enabled.';
+    ui.status.textContent='Firmware unavailable or failed validation: '+e.message+' No flash operation enabled.';
     console.info(e.message);
   }
 }
@@ -96,6 +121,11 @@ async function start(){
   ui.orientation.addEventListener('change',()=>render({resetAck:true}));
   document.querySelectorAll('input[name="mode"]').forEach(x=>x.addEventListener('change',()=>render({resetAck:true})));
   ui.ack.addEventListener('change',()=>render());
-  render({resetBoard:true});
+  const params=new URLSearchParams(location.search);
+  if(Object.hasOwn(catalog,params.get('project')))ui.project.value=params.get('project');
+  setOptions(catalog[ui.project.value].boards);
+  if(catalog[ui.project.value].boards.some(b=>b.id===params.get('board')))ui.board.value=params.get('board');
+  if(['full','update','migrate'].includes(params.get('mode'))&&(params.get('mode')!=='migrate'||ui.project.value==='ipmi'))document.querySelector(`input[name="mode"][value="${params.get('mode')}"]`).checked=true;
+  render({resetAck:true});
 }
 start();

@@ -1,0 +1,23 @@
+{
+  "name": "PC Mini IPMI",
+  "version": "0.4.8-matter-preview.6",
+  "project": "ipmi",
+  "board": "s3-4m",
+  "layout": "ipmi-single-v1",
+  "mode": "full",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "full.bin",
+          "offset": 0,
+          "byteLength": 4194304,
+          "sha256": "572d8b337c0a83b8526f3583143a6916ad7d2895ac3bf620de26c79c4d20c10c",
+          "md5": "77b7df74808e94c541468689ee54da09"
+        }
+      ]
+    }
+  ]
+}

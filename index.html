@@ -17,12 +17,13 @@
    <h2 id="choose-heading">1. Choose the firmware</h2>
    <label for="project">Project</label>
    <select id="project"><option value="stats">PC Stats Display</option><option value="ipmi">PC Mini IPMI</option><option value="emoji">EmojiPad</option></select>
-   <div id="board-row"><label for="board">Device / touchscreen</label><select id="board"></select></div>
+   <div id="board-row"><label for="board">Device / board variant</label><select id="board"></select></div>
    <div id="orientation-row"><label for="orientation">Screen orientation</label><select id="orientation"><option value="normal">Normal</option><option value="flipped">Rotated 180°</option></select></div>
    <h2>2. Choose the operation</h2>
    <div class="mode-grid">
     <label class="mode"><input type="radio" name="mode" value="update" checked><span><strong>Update</strong><small>Same project and board. Intended to preserve existing settings.</small></span></label>
     <label class="mode"><input type="radio" name="mode" value="full"><span><strong>Full flash</strong><small>Initial installation or recovery. May erase settings, logs and files.</small></span></label>
+    <label class="mode" id="migration-mode" hidden><input type="radio" name="mode" value="migrate"><span><strong>Migrate Mini IPMI</strong><small>One-time conversion from preview.4 / .5 dual OTA. Retains settings and history.</small></span></label>
    </div>
    <div id="notice" class="notice" role="status"></div>
    <div class="confirm"><label><input type="checkbox" id="ack"> <span id="ack-text">I confirm this is the same project and board, with a compatible partition layout.</span></label></div>
