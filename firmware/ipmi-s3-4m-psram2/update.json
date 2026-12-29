@@ -3,9 +3,9 @@
   "version": "0.4.8-matter-preview.7",
   "project": "ipmi",
   "board": "s3-4m-psram2",
-  "layout": "ipmi-single-v1",
   "mode": "update",
   "new_install_prompt_erase": false,
+  "new_install_improv_wait_time": 0,
   "builds": [
     {
       "chipFamily": "ESP32-S3",
@@ -14,10 +14,11 @@
           "path": "app.bin",
           "offset": 65536,
           "byteLength": 2005504,
-          "sha256": "320013043908ce9f63affe82901c9f94169142a934f59939956d91770f12b4cf",
-          "md5": "442411401359a1d5c20b6f55376b6f57"
+          "sha256": "8ec6e6b7845946004604390434b9e9e66c983a0ac7d24e13c64662904082c5f6",
+          "md5": "9dd150bde883461b27d2860c049231cc"
         }
       ]
     }
-  ]
+  ],
+  "layout": "ipmi-single-v1"
 }
