@@ -109,6 +109,12 @@ The script compares ESP32-S3 images, segment checksums and image SHA where
 present, expected partition layout, app segment offsets, merged/app-only
 match, release versions/board markers where present, and SHA256 per file.
 It refuses custom IPMI credentials and requires blank data partition space.
+The Mini IPMI Arduino merged build can contain an obsolete OTA initialiser
+at 0xE000–0xFFFF. After verifying the exact single-app partition table,
+original app and erased history/NVS, the builder leaves only that unallocated
+gap erased in the canonical full image. It validates the complete resulting
+image; neither pending-release validation nor the app-only update is changed.
+The original compiler output is preserved.
 The display has no embedded semantic version marker; its release pin and
 fresh selected PlatformIO environment establish the label. The web flasher
 still uses its existing runtime safety checks. Mini IPMI Update verifies its

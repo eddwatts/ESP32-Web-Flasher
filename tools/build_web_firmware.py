@@ -20,7 +20,7 @@ import tempfile
 from datetime import datetime
 sys.dont_write_bytecode = True
 from ipmi_single_layout import (
-    FLASH, APP, APP_SIZE as MINI_SIZE, TABLE, SINGLE, SUPPORTED_BOARD,
+    FLASH, APP, APP_SIZE as MINI_SIZE, TABLE, SINGLE, HISTORY, SUPPORTED_BOARD,
     LAYOUT, table_bytes, load_build, verify_table, validate_app,
 )
 
@@ -269,7 +269,21 @@ def build_mini(args, source, scratch):
     required = set(MINI_FQBN.split(':')[-1].split(','))
     if not required.issubset(set(fqbn.split(':')[-1].split(','))):
         raise ValueError('Arduino build must use the exact published 4 MB QSPI PSRAM target')
+    # load_build proves the exact factory-only layout and checks the
+    # original app/table, erased history/NVS and all trailing bytes first.
     app, table, full = load_build(built, ver)
+    # Arduino's merge recipe can include boot_app0.bin in the former OTA
+    # data slot. The validated single-app layout has NO partition there.
+    # Construct a canonical release image by leaving precisely that gap
+    # erased, never copying its contents into the public full.bin. Do not
+    # change any actual partition, bootloader, or app; never modify the
+    # compiler's original output. Published/pending images must still pass
+    # the ordinary strict validator (which rejects non-erased gaps).
+    gap_start = HISTORY[0] + HISTORY[1]
+    erased = b'\xff' * (APP - gap_start)
+    if full[gap_start:APP] != erased:
+        print(f'Mini IPMI: omitting unused flash gap 0x{gap_start:05X}-0x{APP-1:05X}')
+        full = full[:gap_start] + erased + full[APP:]
     full = verify_merge(full,app,table)
     return ver, app, full
 

@@ -209,6 +209,35 @@ class TestRelease(unittest.TestCase):
             from argparse import Namespace
             args=Namespace(package_only=True,mini_build_dir=built)
             self.assertEqual(b.build_mini(args,source,root),(ver,app,full))
+            # Simulate the Arduino merge adding an obsolete OTA initialiser
+            # to the gap outside every partition. Only canonical output,
+            # not the compiler's input, is changed.
+            raw=bytearray(full)
+            raw[0xe000:0xe020]=b'\x01\0\0\0'+b'\xff'*24+b'\x12\x34\x56\x78'
+            merged=built/'MiniIPMIMatter.ino.merged.bin'
+            merged.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError,'Unexpected IPMI data before app'):
+                b.verify_merge(bytes(raw),app,table)
+            self.assertEqual(b.build_mini(args,source,root),(ver,app,full))
+            self.assertEqual(merged.read_bytes(),bytes(raw))
+            # The publish-time validator rejects raw images even with matching
+            # hashes. Staging only accepts the newly canonicalised image.
+            stage=root/'canonical'
+            b.stage_pair(stage,b.MINI,ver,app,full)
+            b.validate_pair(stage/b.MINI,ver,b.MINI)
+            (stage/b.MINI/'full.bin').write_bytes(raw)
+            b.write_json(stage/b.MINI/'full.json',b.manifest(b.MINI,ver,'full',raw))
+            with self.assertRaisesRegex(ValueError,'Unexpected IPMI data before app'):
+                b.validate_pair(stage/b.MINI,ver,b.MINI)
+            # Do not hide any corruption or private data outside the gap:
+            # verify history, NVS, partition table, bootloader, app and padding.
+            for offset in (0x9000,0xdfff,0x3f0000,0x3fffff,b.TABLE+100,
+                           32,b.APP+40,b.APP+len(app)):
+                damaged=bytearray(raw);damaged[offset]^=1
+                merged.write_bytes(damaged)
+                with self.subTest(offset=hex(offset)), self.assertRaises(ValueError):
+                    b.build_mini(args,source,root)
+            merged.write_bytes(full)
             b.write_json(options,{'fqbn':b.MINI_FQBN.replace('PSRAM=enabled','PSRAM=disabled')})
             with self.assertRaises(ValueError): b.build_mini(args,source,root)
             b.write_json(options,{'fqbn':b.MINI_FQBN})
