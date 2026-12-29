@@ -2,7 +2,8 @@
 """Build complete project releases. Stage only after all variants validate.
 
 Default: private/offline preview; --webflash: update selected working-tree
-paths; --webflash --publish: additionally commit and push those paths.
+paths; --publish: publish all validated pending projects without rebuilding.
+--webflash --publish: build and publish from a clean checkout.
 Never opens a serial port. No force-push, implicit pull or partial publishing.
 """
 import argparse
@@ -20,7 +21,7 @@ from datetime import datetime
 sys.dont_write_bytecode = True
 from ipmi_single_layout import (
     FLASH, APP, APP_SIZE as MINI_SIZE, TABLE, SINGLE, SUPPORTED_BOARD,
-    LAYOUT, table_bytes, load_build, verify_table,
+    LAYOUT, table_bytes, load_build, verify_table, validate_app,
 )
 
 STATS = {
@@ -273,51 +274,74 @@ def build_mini(args, source, scratch):
     return ver, app, full
 
 
-def stage_pair(firmware, key, ver, app, full):
-    dest = firmware/key
-    dest.mkdir(parents=True)
+def manifest(key, ver, mode, data):
     ipmi = key == MINI
     project = key.split('-')[0]
     name = {'stats':'PC Stats Display','emoji':'EmojiPad','ipmi':'PC Mini IPMI'}[project]
-    for mode,filename,data,offset in (
-        ('full','full.bin',full,0), ('update','app.bin' if ipmi else 'update.bin',app,APP)):
-        (dest/filename).write_bytes(data)
-        part = dict(path=filename, offset=offset, byteLength=len(data), sha256=sha(data))
-        if ipmi:
-            part['md5'] = hashlib.md5(data+b'\xff'*((-len(data))%4)).hexdigest()
-        manifest = dict(name=name,version=ver,project=project,
-                        board=SUPPORTED_BOARD if ipmi else key.split('-',1)[1],
-                        mode=mode,new_install_prompt_erase=(mode=='full'),
-                        new_install_improv_wait_time=0,
-                        builds=[dict(chipFamily='ESP32-S3',parts=[part])])
-        if ipmi:
-            manifest['layout'] = LAYOUT
-        write_json(dest/(mode+'.json'),manifest)
+    filename = 'full.bin' if mode=='full' else ('app.bin' if ipmi else 'update.bin')
+    part = dict(path=filename, offset=0 if mode=='full' else APP,
+                byteLength=len(data), sha256=sha(data))
+    if ipmi:
+        part['md5'] = hashlib.md5(data+b'\xff'*((-len(data))%4)).hexdigest()
+    result = dict(name=name,version=ver,project=project,
+                  board=SUPPORTED_BOARD if ipmi else key.split('-',1)[1],
+                  mode=mode,new_install_prompt_erase=(mode=='full'),
+                  new_install_improv_wait_time=0,
+                  builds=[dict(chipFamily='ESP32-S3',parts=[part])])
+    if ipmi:
+        result['layout'] = LAYOUT
+    return result
+
+
+def pair_files(key):
+    return ('full.bin','full.json','update.json','app.bin' if key==MINI else 'update.bin')
+
+
+def stage_pair(firmware, key, ver, app, full):
+    dest = firmware/key
+    dest.mkdir(parents=True)
+    for mode,data in (('full',full), ('update',app)):
+        m = manifest(key,ver,mode,data)
+        (dest/m['builds'][0]['parts'][0]['path']).write_bytes(data)
+        write_json(dest/(mode+'.json'),m)
     validate_pair(dest,ver,key)
     print(f'{key}: {ver} app={len(app):,} bytes, full={len(full):,} bytes')
 
 
 def validate_pair(dest, ver, key):
-    expected = {'full.bin','full.json','update.json','app.bin' if key==MINI else 'update.bin'}
-    if set(p.name for p in dest.iterdir()) != expected:
+    ordinary(dest)
+    if not dest.is_dir() or set(p.name for p in dest.iterdir()) != set(pair_files(key)):
         raise ValueError(f'Incomplete or unexpected release files: {key}')
-    for mode in ('full','update'):
-        m = json.loads((dest/(mode+'.json')).read_text(encoding='utf-8'))
-        p = m['builds'][0]['parts'][0]
-        expected_file = 'full.bin' if mode=='full' else ('app.bin' if key==MINI else 'update.bin')
-        if (m['version']!=ver or m['mode']!=mode or m['builds'][0]['chipFamily']!='ESP32-S3'
-            or p['path']!=expected_file or p['offset']!=(0 if mode=='full' else APP)):
-            raise ValueError('Manifest mismatch')
-        data = read(dest/expected_file)
-        if p['byteLength']!=len(data) or p['sha256']!=sha(data):
-            raise ValueError('Manifest SHA256/length mismatch')
-        if key==MINI and (m.get('layout')!=LAYOUT or m.get('board')!=SUPPORTED_BOARD or
-                          p.get('md5')!=hashlib.md5(data+b'\xff'*((-len(data))%4)).hexdigest()):
-            raise ValueError('IPMI manifest metadata mismatch')
+    if not isinstance(ver,str) or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?',ver):
+        raise ValueError(f'Invalid release version: {key}')
+    for path in dest.iterdir():
+        ordinary(path)
+        if not path.is_file():
+            raise ValueError(f'Unexpected release file: {path}')
     full = read(dest/'full.bin')
     app = read(dest/('app.bin' if key==MINI else 'update.bin'))
+    for mode,data in (('full',full),('update',app)):
+        m = json.loads(read(dest/(mode+'.json')))
+        if m != manifest(key,ver,mode,data):
+            raise ValueError(f'Manifest metadata/SHA256/length mismatch: {key}/{mode}')
     if len(full)!=FLASH or full[APP:APP+len(app)]!=app:
-        raise ValueError('Full and update images disagree')
+        raise ValueError(f'Full and update images disagree: {key}')
+    table = full[TABLE:0x9000]
+    if key==MINI:
+        verify_table(table,SINGLE)
+        validate_app(app,ver)
+        verify_merge(full,app,table)
+    else:
+        project = key.split('-')[0]
+        validate_display_table(table,project)
+        verify_merge(full,app,table,full[0xe000:APP])
+        if project=='emoji':
+            board = 'JC4827W543'+key[-1].upper()
+            other = 'JC4827W543'+('R' if key[-1]=='c' else 'C')
+            if (f'EMOJIPAD_BOARD:{board}\0'.encode() not in app or
+                f'EMOJIPAD_BOARD:{other}\0'.encode() in app or
+                not any((ver+x).encode() in app for x in ('\0','@'))):
+                raise ValueError(f'Incorrect EmojiPad version or board: {key}')
 
 
 def expected_keys(projects):
@@ -381,44 +405,109 @@ def target_paths(projects):
     return paths
 
 
-def repo_state(site, projects, publish=False):
+def git_paths(site,*args):
+    # NUL delimiters preserve literal paths (including whitespace).
+    return set(filter(None,subprocess.check_output(
+        ['git','-C',str(site),*args]).decode('utf-8','strict').split('\0')))
+
+
+def check_publish_remote(site,head):
+    if git(site,'symbolic-ref','--short','HEAD')!='main':
+        raise ValueError('Automatic publishing requires the main branch')
+    allowed=('https://github.com/eddwatts/ESP32-Web-Flasher.git',
+             'https://github.com/eddwatts/ESP32-Web-Flasher',
+             'git@github.com:eddwatts/ESP32-Web-Flasher.git',
+             'ssh://git@github.com/eddwatts/ESP32-Web-Flasher.git')
+    fetch_urls=git(site,'remote','get-url','--all','origin').splitlines()
+    push_urls=git(site,'remote','get-url','--all','--push','origin').splitlines()
+    if (len(fetch_urls)!=1 or len(push_urls)!=1
+        or any(x.lower() not in [v.lower() for v in allowed] for x in fetch_urls+push_urls)):
+        raise ValueError('Refusing automatic push to an unexpected origin')
+    if git(site,'rev-parse','--abbrev-ref','@{u}')!='origin/main':
+        raise ValueError('main must track origin/main')
+    run('git','-C',site,'fetch','origin','main')
+    if git(site,'rev-parse','origin/main')!=head:
+        raise ValueError('Web flasher main differs from origin/main. Synchronise it yourself before publishing.')
+
+
+def repo_state(site, projects=(), publish=False):
+    """Recognise complete pending releases, never arbitrary dirty files.
+
+    The snapshot detects checkout changes during a long build. No receipts
+    are needed, so releases staged by the previous builder can be adopted.
+    """
     ordinary(site)
     if Path(git(site,'rev-parse','--show-toplevel')).resolve()!=site:
         raise ValueError('WebRepo must be the root of the ESP32-Web-Flasher Git checkout')
-    if git(site,'status','--porcelain','--untracked-files=all'):
-        raise ValueError('Web flasher checkout must be clean. Review/commit previous changes first.')
-    for rel in target_paths(projects):
+    if git_paths(site,'diff','--cached','--name-only','--no-renames','-z'):
+        raise ValueError('Git index must be empty of staged changes. Review/unstage them first.')
+    head=git(site,'rev-parse','HEAD')
+    ordinary(site/'catalog.json')
+    catalog_data=read(site/'catalog.json')
+    current=json.loads(catalog_data)
+    original=json.loads(subprocess.check_output(['git','-C',str(site),'show','HEAD:catalog.json']))
+    validate_catalog(current,KEYS)
+    expected=json.loads(json.dumps(original))
+    pending=set()
+    for project,entry in CAT.items():
+        if current[entry]['version']!=original[entry]['version']:
+            pending.add(project)
+            expected[entry]['version']=current[entry]['version']
+    if current!=expected:
+        raise ValueError('Unrelated catalog changes; only firmware versions may change.')
+    tracked=git_paths(site,'ls-files','-z')
+    modified=git_paths(site,'diff','--name-only','--no-renames','-z')
+    untracked=git_paths(site,'ls-files','--others','--exclude-standard','-z')
+    active={f'firmware/{key}/{file}': project
+            for project in KEYS for key in KEYS[project] for file in pair_files(key)}
+    # Inspect ignored files too. Never include private backups, and never
+    # overwrite unknown files even when they were ignored by Git.
+    for key in expected_keys(KEYS)+list(RETIRED):
+        rel='firmware/'+key
         path=site/rel
         ordinary(path)
-        # git status normally hides ignored files. Do not overwrite any
-        # untracked private backup/other ignored files in an affected path.
-        tracked=set(git(site,'ls-files','-z','--',rel).split('\0'))
+        if path.exists() and not path.is_dir():
+            raise ValueError('Invalid release directory: '+rel)
         if path.is_dir():
             for f in path.rglob('*'):
                 ordinary(f)
-                if f.is_file() and f.relative_to(site).as_posix() not in tracked:
-                    raise ValueError(f'Untracked/ignored file in release target: {f}')
-        elif path.exists() and (not path.is_file() or rel not in tracked):
-            raise ValueError(f'Unexpected untracked release target: {path}')
-    head=git(site,'rev-parse','HEAD')
+                name=f.relative_to(site).as_posix()
+                if not f.is_dir() and name not in tracked:
+                    if name not in active:
+                        raise ValueError('Untracked/ignored file in release target: '+name)
+                    untracked.add(name)
+    for rel in modified|untracked:
+        if rel=='catalog.json':
+            continue
+        if rel in active:
+            pending.add(active[rel])
+        elif (rel in tracked and rel in modified and
+              any(rel.startswith('firmware/'+k+'/') for k in RETIRED) and
+              not (site/rel).exists()):
+            pending.add('mini')
+        else:
+            raise ValueError('Unrelated web checkout change; no automatic stage/publish: '+rel)
+    if 'catalog.json' in modified and not pending:
+        raise ValueError('Catalog-only formatting change; review it before staging.')
+    versions={}
+    hashes={}
+    for proj in KEYS:
+        if proj not in pending:
+            continue
+        ver=current[CAT[proj]]['version']
+        for key in KEYS[proj]:
+            dest=site/'firmware'/key
+            validate_pair(dest,ver,key)
+            for file in pair_files(key):
+                rel=f'firmware/{key}/{file}'
+                hashes[rel]=sha(read(site/rel))
+        if proj=='mini' and any((site/'firmware'/k).exists() for k in RETIRED):
+            raise ValueError('Pending Mini IPMI release still has retired targets.')
+        versions[proj]=ver
     if publish:
-        if git(site,'symbolic-ref','--short','HEAD')!='main':
-            raise ValueError('Automatic publishing requires the main branch')
-        allowed=('https://github.com/eddwatts/ESP32-Web-Flasher.git',
-                 'https://github.com/eddwatts/ESP32-Web-Flasher',
-                 'git@github.com:eddwatts/ESP32-Web-Flasher.git',
-                 'ssh://git@github.com/eddwatts/ESP32-Web-Flasher.git')
-        fetch_urls=git(site,'remote','get-url','--all','origin').splitlines()
-        push_urls=git(site,'remote','get-url','--all','--push','origin').splitlines()
-        if (len(fetch_urls)!=1 or len(push_urls)!=1
-            or any(x.lower() not in [v.lower() for v in allowed] for x in fetch_urls+push_urls)):
-            raise ValueError('Refusing automatic push to an unexpected origin')
-        if git(site,'rev-parse','--abbrev-ref','@{u}')!='origin/main':
-            raise ValueError('main must track origin/main')
-        run('git','-C',site,'fetch','origin','main')
-        if git(site,'rev-parse','origin/main')!=head:
-            raise ValueError('Web flasher main differs from origin/main. Synchronise it yourself before publishing.')
-    return head
+        check_publish_remote(site,head)
+    return dict(head=head,versions=versions,hashes=hashes,
+                catalog=sha(catalog_data),changes=sorted(modified|untracked))
 
 
 def copy_file(source,destination):
@@ -449,7 +538,7 @@ def remove_path(path):
         path.unlink()
 
 
-def install_stage(site, stage, projects, versions):
+def install_stage(site, stage, projects, versions, previous=None):
     """Rollback ordinary filesystem failures; leave backup on rollback failure."""
     backup=Path(tempfile.mkdtemp(prefix='webflash-rollback-',dir=site.parent))
     old=[]; new=[]
@@ -475,6 +564,16 @@ def install_stage(site, stage, projects, versions):
                 raise ValueError('Copied catalog version mismatch')
             for key in KEYS[proj]:
                 validate_pair(site/'firmware'/key,ver,key)
+        if previous is not None:
+            result=repo_state(site)
+            if result['head']!=previous['head']:
+                raise ValueError('Web checkout HEAD changed during staging')
+            for proj,ver in previous['versions'].items():
+                if proj not in projects and result['versions'].get(proj)!=ver:
+                    raise ValueError('Earlier pending project changed during staging: '+proj)
+            for rel,digest in previous['hashes'].items():
+                if not any(rel.startswith('firmware/'+k+'/') for k in expected_keys(projects)) and result['hashes'].get(rel)!=digest:
+                    raise ValueError('Earlier pending file changed during staging: '+rel)
     except BaseException:
         try:
             for rel in reversed(new):
@@ -505,7 +604,7 @@ def allowed_changes(site, projects, staged=False):
             raise ValueError('Unrelated web checkout change; no automatic publish: '+path)
 
 
-def verify_git_release(site, projects, committed=False):
+def verify_git_release(site, projects, committed=False, snapshot=None):
     # Reject Git LFS pointers, clean-filter transformations and truncated blobs.
     # Allow normal CRLF conversion of JSON, but insist on exact binary bytes.
     ref='HEAD:' if committed else ':'
@@ -515,6 +614,10 @@ def verify_git_release(site, projects, committed=False):
     for rel in paths:
         blob=subprocess.check_output(['git','-C',str(site),'show',ref+rel])
         local=read(site/rel)
+        if snapshot is not None:
+            digest=snapshot['catalog'] if rel=='catalog.json' else snapshot['hashes'][rel]
+            if sha(local)!=digest:
+                raise ValueError('Release changed after validation: '+rel)
         if rel.endswith('.json'):
             if json.loads(blob)!=json.loads(local):
                 raise ValueError('Git manifest/catalog differs from validated file: '+rel)
@@ -526,18 +629,26 @@ def verify_git_release(site, projects, committed=False):
             raise ValueError('Retired IPMI board still tracked')
 
 
-def commit_push(site, projects, versions, initial_head):
+def commit_push(site, projects, versions, initial_head, expected=None):
     if git(site,'rev-parse','HEAD')!=initial_head:
         raise ValueError('Web checkout HEAD changed; no automatic publish')
     if git(site,'diff','--cached','--name-only'):
         raise ValueError('Unexpected staged changes; no automatic publish')
+    snapshot=repo_state(site)
+    if (snapshot['head']!=initial_head or snapshot['versions']!=versions or set(projects)!=set(versions)
+        or (expected is not None and snapshot!=expected)):
+        raise ValueError('Pending releases changed before publishing.')
     allowed_changes(site,projects)
-    # Only include exact catalog and verified firmware dirs; .bin may be
-    # ignored in existing repos. Never add all changes or source folders.
-    paths=[rel for rel in target_paths(projects) if (site/rel).exists() or git(site,'ls-files','--',rel)]
+    # Add exact validated leaf paths (including ignored .bin files), plus
+    # tracked deletions for known retired Mini targets. Never add directories.
+    paths=['catalog.json']+list(snapshot['hashes'])
+    if 'mini' in projects:
+        paths+=sorted(git_paths(site,'ls-files','-z','--',*[f'firmware/{k}' for k in RETIRED]))
     run('git','-C',site,'add','-A','-f','--',*paths)
     allowed_changes(site,projects,staged=True)
-    verify_git_release(site,projects)
+    if not git_paths(site,'diff','--cached','--name-only','--no-renames','-z').issubset(set(paths)):
+        raise ValueError('Unexpected staged leaf paths; no commit.')
+    verify_git_release(site,projects,snapshot=snapshot)
     if not git(site,'diff','--cached','--name-only'):
         print('No changes to publish.')
         return
@@ -547,10 +658,9 @@ def commit_push(site, projects, versions, initial_head):
         raise ValueError('Unexpected changes after commit; no push')
     if git(site,'rev-parse','HEAD^')!=initial_head:
         raise ValueError('Unexpected commit history; no push')
-    for p in git(site,'diff-tree','--no-commit-id','--name-only','-r','HEAD').splitlines():
-        if not any(p==rel or p.startswith(rel+'/') for rel in target_paths(projects)):
-            raise ValueError('Commit contains unrelated changes; no push')
-    verify_git_release(site,projects,committed=True)
+    if not git_paths(site,'diff-tree','--no-commit-id','--name-only','--no-renames','-r','-z','HEAD').issubset(set(paths)):
+        raise ValueError('Commit contains unrelated changes; no push')
+    verify_git_release(site,projects,committed=True,snapshot=snapshot)
     run('git','-C',site,'push','origin','HEAD:refs/heads/main')
     print('Published source commit to origin/main. Check GitHub Pages deployment status separately.')
 
@@ -574,7 +684,7 @@ def offline_preview(site, stage, output, checks):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--projects',nargs='+',choices=KEYS,default=list(KEYS))
+    p.add_argument('--projects',nargs='+',choices=KEYS)
     for arg,folder in [('stats','PC-Stats-Display'),('emoji','EmojiPad'),('mini','PC-Mini-IPMI')]:
         p.add_argument('--'+arg,type=Path,default=DEFAULT_BASE/folder)
     p.add_argument('--flasher',type=Path,default=DEFAULT_SITE)
@@ -585,12 +695,14 @@ def main():
     p.add_argument('--mini-build-dir',type=Path)
     p.add_argument('--emoji-packages',action='store_true',help='Also emit both normal EmojiPad application packages')
     p.add_argument('--emoji-factory-output',type=Path,help='Also produce normal factory and app-only packages from fresh captured EmojiPad inputs')
-    p.add_argument('--webflash',action='store_true',help='Stage selected projects into actual clean Git checkout')
-    p.add_argument('--publish',action='store_true',help='With --webflash, commit only selected release files and push origin/main')
+    p.add_argument('--webflash',action='store_true',help='Stage selected projects alongside other validated pending releases')
+    p.add_argument('--publish',action='store_true',help='Publish all pending releases; with --webflash, build and publish from clean checkout')
     args=p.parse_args()
-    args.projects=list(dict.fromkeys(args.projects))
-    if args.publish and not args.webflash:
-        p.error('--publish requires --webflash')
+    publish_only=args.publish and not args.webflash
+    if publish_only and (args.projects is not None or args.output or args.package_only or
+                         args.mini_build_dir or args.emoji_packages or args.emoji_factory_output):
+        p.error('Publish-only publishes all pending projects; do not specify build/project options.')
+    args.projects=list(dict.fromkeys(args.projects or KEYS))
     if args.emoji_factory_output and ('emoji' not in args.projects or args.package_only):
         p.error('--emoji-factory-output requires a fresh EmojiPad build')
     if args.package_only and args.webflash:
@@ -604,17 +716,31 @@ def main():
     # Refuse staging at a symlink even if resolve() returns another checkout.
     ordinary(args.flasher.absolute())
     output=(args.output or site.parent/('WebFlasher-Build-Preview-'+datetime.now().strftime('%Y%m%d-%H%M%S'))).resolve()
-    if not args.webflash and (output.exists() or output==site or site in output.parents):
+    if not (args.webflash or args.publish) and (output.exists() or output==site or site in output.parents):
         raise ValueError('Offline preview output must be a new directory outside the flasher repo')
     lock=None
     try:
-        if args.webflash:
+        if args.webflash or args.publish:
             candidate=site.parent/('.'+site.name+'-webflash.lock')
             fd=os.open(candidate,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
             lock=candidate
             os.close(fd)
         # No checkout mutation during compilation or validation.
-        head=repo_state(site,args.projects,args.publish) if args.webflash else None
+        previous=repo_state(site,args.projects,args.publish) if args.webflash or args.publish else None
+        if publish_only:
+            if not previous['versions']:
+                print('No pending firmware releases to publish.')
+                return
+            print('Publishing tested pending releases:',previous['versions'])
+            commit_push(site,list(previous['versions']),previous['versions'],previous['head'],previous)
+            return
+        if previous and previous['versions']:
+            if args.publish:
+                raise ValueError('Pending releases exist. Stage with --webflash, test, then run --publish alone.')
+            print('Retaining pending releases:',previous['versions'])
+            if set(previous['versions']) & set(args.projects):
+                print('Selected pending projects will be replaced only after a successful build; retest them.')
+
         # Snapshot after obtaining the lock/initial Git state. Don't carry an
         # older catalog into the new commit if another checkout changed it.
         original_catalog=read(site/'catalog.json')
@@ -626,14 +752,20 @@ def main():
             (stage/'firmware').mkdir(parents=True)
             versions,checks=build_release(args,stage,scratch,catalog)
             if args.webflash:
-                if (repo_state(site,args.projects,args.publish)!=head or
+                if (repo_state(site,args.projects,args.publish)!=previous or
                     read(site/'catalog.json')!=original_catalog):
                     raise ValueError('Web flasher checkout changed during build. Discarding staged output.')
-                install_stage(site,stage,args.projects,versions)
+                install_stage(site,stage,args.projects,versions,previous)
+                pending=repo_state(site)
                 if args.publish:
-                    commit_push(site,args.projects,versions,head)
+                    if pending['versions']:
+                        commit_push(site,list(pending['versions']),pending['versions'],previous['head'],pending)
+                    else:
+                        print('No changes to publish.')
                 else:
-                    print('STAGED LOCALLY ONLY. Nothing committed/pushed. Review git status, test on hardware, then commit/push explicitly.')
+                    print('STAGED LOCALLY ONLY. Nothing committed/pushed.')
+                    print('Pending releases:',pending['versions'])
+                    print('Test all pending releases, then run Build-All-WebFirmware.ps1 -Publish.')
             else:
                 offline_preview(site,stage,output,checks)
     finally:
@@ -644,5 +776,5 @@ def main():
 if __name__=='__main__':
     try:
         main()
-    except (ValueError,RuntimeError,OSError,KeyError,subprocess.CalledProcessError) as exc:
+    except (ValueError,RuntimeError,OSError,KeyError,IndexError,TypeError,subprocess.CalledProcessError) as exc:
         sys.exit('BUILD/STAGE/PUBLISH STOPPED; check local state and do not publish incomplete binaries: '+str(exc))

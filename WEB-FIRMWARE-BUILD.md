@@ -34,6 +34,7 @@ From ESP32-Web-Flasher:
 .\Build-All-WebFirmware.ps1
 .\Build-All-WebFirmware.ps1 -Projects stats,emoji
 .\Build-All-WebFirmware.ps1 -WebFlash
+.\Build-All-WebFirmware.ps1 -Publish
 .\Build-All-WebFirmware.ps1 -WebFlash -Publish
 .\Build-All-WebFirmware.ps1 -Projects mini -WebFlash -Publish
 ```
@@ -47,17 +48,23 @@ catalog and all staged file hashes.
 
 -WebFlash: validate all required variants, then copy only their firmware
 directories and updated catalog entries into the local Git working tree.
-Other projects' binaries and entries are kept. It performs no git add,
+Other projects' binaries and entries are kept, including complete pending
+releases from earlier -WebFlash runs. It performs no git add,
 commit or push. The old retired IPMI directories are removed if present
 only when the mini project is selected. Local staged release directories
 contain full.bin/full.json plus update.bin/update.json (display and EmojiPad)
 or app.bin/update.json (IPMI).
 
--WebFlash -Publish: additionally stages ONLY those exact firmware paths and
-catalog.json, checks the Git blob bytes (rejects LFS pointers), commits, and
-pushes origin/main. It never pushes the individual device repos. Do not
-combine -Publish alone. No implicit pull, force-push or branch switch.
-GitHub Pages deployment can take time and is not monitored by this command.
+-Publish alone: validate all complete pending project releases and publish
+them together in ONE commit, with no compilation or rebuilding. Only the
+validated firmware paths and catalog.json are added to Git. Git blob bytes
+are verified (rejects LFS pointers). This is an explicit approval to release
+ALL pending projects, so test them first. Omit -Projects in this mode.
+-WebFlash -Publish still works as a build-and-publish shortcut from a clean
+checkout; it refuses existing pending releases rather than silently releasing
+untested earlier builds. Neither mode pushes the individual device repos.
+No implicit pull, force-push or branch switch. GitHub Pages deployment can
+take time and is not monitored by this command.
 
 -PackageOnly: offline preview only; use the existing project factory-inputs
 directories. Mini requires -MiniBuildDir pointing to the complete verified
@@ -80,8 +87,15 @@ to guess it.
 
 ## Safety and test workflow
 
-Commit the tools update to the Web Flasher repository first. Staging requires
-a clean Git checkout at the exact repo root. Auto publish further requires
+Commit the tools update to the Web Flasher repository first, explicitly adding
+only the tool/documentation files if firmware is already pending. Staging
+requires the exact Git repo root and no manually staged index changes.
+Uncommitted complete firmware releases are accepted; any unrelated tracked or
+untracked change, unexpected file in a release directory, inconsistent
+manifest/version, corrupt or incomplete image fails validation. Catalog changes
+may only update the version of a complete supported project. Earlier releases
+staged by the previous builder are accepted if they validate. Auto publish
+further requires
 main tracking origin/main at the current remote tip, with origin's sole fetch
 and push URLs referring to eddwatts/ESP32-Web-Flasher. If behind/ahead, review
 and synchronise yourself. No unrelated or ignored files in affected release
@@ -102,11 +116,27 @@ installed single-app layout before writing. Display/EmojiPad Update is only
 for a matching existing project/hardware/partition layout; it is not a
 conversion tool. Full images are padded to the entire 4 MiB flash. Treat Full flash as destructive: it can erase existing settings, pairing, logs and files.
 
-Use -WebFlash first for hardware testing. Then inspect git status and the
-catalog/manifests, and after testing commit/push the exact selected release
-paths yourself (the first staging-only run intentionally leaves them
-uncommitted). Alternatively, use -WebFlash -Publish from a clean checkout
-for subsequent approved builds. If a push fails after a commit, your new
+For example, from ESP32-Web-Flasher:
+
+```powershell
+.\Build-All-WebFirmware.ps1 -Projects stats -WebFlash
+.\Build-All-WebFirmware.ps1 -Projects emoji -WebFlash
+.\Build-All-WebFirmware.ps1 -Projects mini -WebFlash
+git status
+# Test the complete local releases on the appropriate hardware, then:
+.\Build-All-WebFirmware.ps1 -Publish
+```
+
+You may also use the existing individual project scripts with -WebFlash to
+accumulate the same set. Rebuilding a pending project replaces only that
+project after a successful build; test the replacement. A failed build or
+ordinary copy failure preserves the pending releases. Publish-only checks
+the files again but does not attest to hardware testing, nor can it prove
+source provenance or compile-time credential defaults from binaries alone
+(the fresh build checks source credentials). Use it with your own trusted
+locally staged release output, not manually supplied or downloaded images.
+Alternatively, use -WebFlash -Publish from a clean checkout for a subsequent
+approved build. If a push fails after a commit, your new
 commit remains local; check git status and resolve it rather than rebuilding
 over it. Do not publish any partial binaries. Recheck the actual Pages site
 after deployment.

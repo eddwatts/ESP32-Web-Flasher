@@ -8,7 +8,7 @@ param(
     [switch]$PackageOnly, [switch]$WebFlash, [switch]$Publish
 )
 $ErrorActionPreference='Stop'
-if($Publish -and -not $WebFlash){throw '-Publish requires -WebFlash.'}
+if($Publish -and -not $WebFlash -and $PSBoundParameters.ContainsKey('Projects')){throw '-Publish alone publishes ALL pending projects; omit -Projects.'}
 if($PackageOnly -and $WebFlash){throw '-PackageOnly is for offline review only; build fresh for WebFlash.'}
 if(-not $Python){$Python=if(Get-Command py -ErrorAction SilentlyContinue){'py'}else{'python'}}
 $WebRepo=(Resolve-Path -LiteralPath $WebRepo).Path
@@ -18,7 +18,10 @@ if(-not $EmojiRepo){$EmojiRepo=Join-Path $base 'EmojiPad'}
 if(-not $MiniRepo){$MiniRepo=Join-Path $base 'PC-Mini-IPMI'}
 $script=Join-Path $WebRepo 'tools\build_web_firmware.py'
 if(-not (Test-Path -LiteralPath $script -PathType Leaf)){throw 'Update ESP32-Web-Flasher publishing tools first.'}
-$arguments=@('-B',$script,'--projects')+$Projects+@('--stats',$StatsRepo,'--emoji',$EmojiRepo,'--mini',$MiniRepo,'--flasher',$WebRepo,'--arduino-cli',$ArduinoCli)
+$arguments=@('-B',$script,'--flasher',$WebRepo)
+if(-not ($Publish -and -not $WebFlash)){
+    $arguments+=@('--projects')+$Projects+@('--stats',$StatsRepo,'--emoji',$EmojiRepo,'--mini',$MiniRepo,'--arduino-cli',$ArduinoCli)
+}
 if($Output){$arguments+=@('--output',$Output)}
 if($Pio){$arguments+=@('--pio',$Pio)}
 if($MiniBuildDir){$arguments+=@('--mini-build-dir',$MiniBuildDir)}
