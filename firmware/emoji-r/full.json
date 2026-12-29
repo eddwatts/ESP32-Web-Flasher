@@ -1,6 +1,6 @@
 {
   "name": "EmojiPad",
-  "version": "10.17.4",
+  "version": "10.17.5",
   "project": "emoji",
   "board": "r",
   "mode": "full",
@@ -14,7 +14,7 @@
           "path": "full.bin",
           "offset": 0,
           "byteLength": 4194304,
-          "sha256": "c420cec45feddbcd77ae66b1e3dd6696156acc59ff8c911692645b5730b7b9ac"
+          "sha256": "d09bc3b40bb0f5bd5a04dd593e699f558fd346da54c05f743f49bcb40d43984c"
         }
       ]
     }

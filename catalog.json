@@ -1,7 +1,7 @@
 {
   "stats": {
     "name": "PC Stats Display",
-    "version": "0.6.3-preview.2",
+    "version": "0.6.3-preview.3",
     "boards": [
       {
         "id": "n",
@@ -31,7 +31,7 @@
   },
   "emoji": {
     "name": "EmojiPad",
-    "version": "10.17.4",
+    "version": "10.17.5",
     "boards": [
       {
         "id": "c",

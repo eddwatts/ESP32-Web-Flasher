@@ -1,6 +1,6 @@
 {
   "name": "EmojiPad",
-  "version": "10.17.4",
+  "version": "10.17.5",
   "project": "emoji",
   "board": "r",
   "mode": "update",
@@ -13,8 +13,8 @@
         {
           "path": "update.bin",
           "offset": 65536,
-          "byteLength": 2818368,
-          "sha256": "b43625ef9a464771d8dc61c651a96657bb60917cb79c00719bcf945c0ab1a0b1"
+          "byteLength": 2839232,
+          "sha256": "f28b93a60d78798dda6babe95fdb70d98bc5d1b6ff619ea0d76318d7553f7591"
         }
       ]
     }
