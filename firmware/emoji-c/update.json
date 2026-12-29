@@ -1,7 +1,10 @@
 {
-  "name": "EmojiPad emoji-c",
-  "version": "10.17.3",
-  "new_install_prompt_erase": true,
+  "name": "EmojiPad",
+  "version": "10.17.4",
+  "project": "emoji",
+  "board": "c",
+  "mode": "update",
+  "new_install_prompt_erase": false,
   "new_install_improv_wait_time": 0,
   "builds": [
     {
@@ -9,7 +12,9 @@
       "parts": [
         {
           "path": "update.bin",
-          "offset": 65536
+          "offset": 65536,
+          "byteLength": 2817232,
+          "sha256": "461b432cb5c4de1adbd4f5a2c4f1266a19d06dcfc30cd17b998b299e41248b25"
         }
       ]
     }

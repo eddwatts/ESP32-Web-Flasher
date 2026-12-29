@@ -1,6 +1,9 @@
 {
-  "name": "EmojiPad emoji-r",
-  "version": "10.17.3",
+  "name": "EmojiPad",
+  "version": "10.17.4",
+  "project": "emoji",
+  "board": "r",
+  "mode": "full",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [
@@ -9,7 +12,9 @@
       "parts": [
         {
           "path": "full.bin",
-          "offset": 0
+          "offset": 0,
+          "byteLength": 4194304,
+          "sha256": "c420cec45feddbcd77ae66b1e3dd6696156acc59ff8c911692645b5730b7b9ac"
         }
       ]
     }
