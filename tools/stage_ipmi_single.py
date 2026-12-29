@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Stage the supported 4 MB flash / 2 MB QSPI PSRAM preview.7 build; never publish or push."""
+"""Manual staging of the supported 4 MB flash / 2 MB QSPI PSRAM build; never publish or push."""
 import argparse
+import re
 import hashlib
 import json
 from pathlib import Path
@@ -8,12 +9,12 @@ import tempfile
 import os
 from ipmi_single_layout import *
 
-def manifest(board, mode, files):
+def manifest(board, mode, files, version=VERSION):
     if board != SUPPORTED_BOARD:
         raise ValueError("Only the 2 MB QSPI PSRAM IPMI board is published")
     if mode not in ("full", "update"):
         raise ValueError("Unsupported flash operation")
-    return {"name":"PC Mini IPMI","version":VERSION,"project":"ipmi","board":board,
+    return {"name":"PC Mini IPMI","version":version,"project":"ipmi","board":board,
             "layout":LAYOUT,"mode":mode,"new_install_prompt_erase":mode=="full",
             "builds":[{"chipFamily":"ESP32-S3","parts":[
                 {"path":name,"offset":off,"byteLength":len(data),
@@ -31,10 +32,11 @@ def stage(build, site, board=SUPPORTED_BOARD):
     fqbn=json.loads(options.read_text(encoding="utf-8-sig")).get("fqbn")
     if not isinstance(fqbn,str) or "PSRAM=enabled" not in fqbn.split(":")[-1].split(","):
         raise ValueError("Build metadata must specify PSRAM=enabled (QSPI); compile the supported target")
-    app,_,merged=load_build(build)
-    catalog = json.loads((site/"catalog.json").read_text())
-    if catalog["ipmi"]["version"] != VERSION or [b["id"] for b in catalog["ipmi"]["boards"]] != [SUPPORTED_BOARD]:
-        raise ValueError("Install preview.7 web flasher overlay first")
+    catalog = json.loads((site/"catalog.json").read_text(encoding="utf-8-sig"))
+    version = catalog["ipmi"]["version"]
+    if not isinstance(version,str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?",version) or [b["id"] for b in catalog["ipmi"]["boards"]] != [SUPPORTED_BOARD]:
+        raise ValueError("Install the current Web Flasher overlay and set the reviewed catalog release version first")
+    app,_,merged=load_build(build,version)
     parent=site/"firmware";parent.mkdir(exist_ok=True)
     dest=parent/("ipmi-"+board)
     if dest.exists():
@@ -45,7 +47,7 @@ def stage(build, site, board=SUPPORTED_BOARD):
         for name,off,data in (a,f):
             (p/name).write_bytes(data)
         for mode,parts in (("full",[f]),("update",[a])):
-            (p/(mode+".json")).write_text(json.dumps(manifest(board,mode,parts),indent=2)+"\n")
+            (p/(mode+".json")).write_text(json.dumps(manifest(board,mode,parts,version),indent=2)+"\n")
         os.rename(p,dest)
     print(f"Staged {board}: {len(app):,}/{APP_SIZE:,} bytes ({len(app)/APP_SIZE:.1%}); {APP_SIZE-len(app):,} bytes spare.")
     print(f"{dest}: full and app-only update manifests. Test before pushing to GitHub.")
