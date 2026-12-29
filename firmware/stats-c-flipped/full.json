@@ -1,6 +1,9 @@
 {
-  "name": "PC Stats Display stats-c-flipped",
-  "version": "0.6.3-preview.1",
+  "name": "PC Stats Display",
+  "version": "0.6.3-preview.2",
+  "project": "stats",
+  "board": "c-flipped",
+  "mode": "full",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [
@@ -9,7 +12,9 @@
       "parts": [
         {
           "path": "full.bin",
-          "offset": 0
+          "offset": 0,
+          "byteLength": 4194304,
+          "sha256": "48c0d721d993ce98278541c8b0bbff26fc9b046351e0c7e894af9830d762e038"
         }
       ]
     }

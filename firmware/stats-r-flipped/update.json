@@ -1,7 +1,10 @@
 {
-  "name": "PC Stats Display stats-r-flipped",
-  "version": "0.6.3-preview.1",
-  "new_install_prompt_erase": true,
+  "name": "PC Stats Display",
+  "version": "0.6.3-preview.2",
+  "project": "stats",
+  "board": "r-flipped",
+  "mode": "update",
+  "new_install_prompt_erase": false,
   "new_install_improv_wait_time": 0,
   "builds": [
     {
@@ -9,7 +12,9 @@
       "parts": [
         {
           "path": "update.bin",
-          "offset": 65536
+          "offset": 65536,
+          "byteLength": 824096,
+          "sha256": "67d1669b9624068ee57b1a24614e7b65e2ddd941557d2a67c773631596041459"
         }
       ]
     }

@@ -1,6 +1,9 @@
 {
-  "name": "PC Stats Display stats-n",
-  "version": "0.6.3-preview.1",
+  "name": "PC Stats Display",
+  "version": "0.6.3-preview.2",
+  "project": "stats",
+  "board": "n",
+  "mode": "full",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [
@@ -9,7 +12,9 @@
       "parts": [
         {
           "path": "full.bin",
-          "offset": 0
+          "offset": 0,
+          "byteLength": 4194304,
+          "sha256": "9a304094d9816d2cc5f03e37b0a0a38ed17eacabbd714e042d804b3fa2674318"
         }
       ]
     }
