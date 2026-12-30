@@ -1,6 +1,6 @@
 {
   "name": "PC Stats Display",
-  "version": "0.6.4-preview.5",
+  "version": "0.6.4-preview.6",
   "project": "stats",
   "board": "c",
   "mode": "update",
@@ -13,9 +13,9 @@
         {
           "path": "update.bin",
           "offset": 65536,
-          "byteLength": 1576224,
-          "sha256": "619e3669aff7eaab67620971e91fbcd853bd813b790f910c58dac7a8feb036bc",
-          "md5": "59b3655f250a96e9434f999c92f3dda4"
+          "byteLength": 1582944,
+          "sha256": "c2c6354c319e8bebfac2f3d6da2143cb59863e01874c7fb97d6287499ed2abee",
+          "md5": "74fb6d5e2a73407973a41ef3f90b9f7f"
         }
       ]
     }
