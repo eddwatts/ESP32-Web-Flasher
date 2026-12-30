@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import build_web_firmware as b
+import fix_update_manifests as repair
 
 
 def image(app=True,tag=b''):
@@ -83,6 +84,37 @@ def make_stage(site, stage, projects, versions):
 
 
 class TestRelease(unittest.TestCase):
+    def test_repair_noerase_metadata_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            site=Path(td)/'site';setup_git(site)
+            old={}
+            for key in b.expected_keys(list(b.KEYS)):
+                path=site/'firmware'/key/'update.json'
+                m=json.loads(path.read_text())
+                self.assertTrue(m['new_install_prompt_erase'])
+                self.assertIn('md5',m['builds'][0]['parts'][0])
+                m['new_install_prompt_erase']=False
+                if key!=b.MINI:
+                    m['builds'][0]['parts'][0].pop('md5')
+                b.write_json(path,m)
+                old[path]=path.read_bytes()
+            bins={p:b.sha(p.read_bytes()) for p in (site/'firmware').rglob('*.bin')}
+            catalog_bytes=(site/'catalog.json').read_bytes()
+            # An invalid final pair must not change even the first manifest.
+            app=site/'firmware'/b.MINI/'app.bin'
+            original=app.read_bytes()
+            app.write_bytes(b'broken')
+            with self.assertRaises(ValueError):repair.repair(site)
+            self.assertTrue(all(p.read_bytes()==v for p,v in old.items()))
+            app.write_bytes(original)
+            repair.repair(site)
+            repair.repair(site) # idempotent
+            for project,keys in b.KEYS.items():
+                for key in keys:
+                    b.validate_pair(site/'firmware'/key,catalog()[b.CAT[project]]['version'],key)
+            self.assertEqual(bins,{p:b.sha(p.read_bytes()) for p in bins})
+            self.assertEqual(catalog_bytes,(site/'catalog.json').read_bytes())
+
     def test_image_validation(self):
         app,full,table,initial=pair('stats')
         self.assertEqual(b.verify_merge(full,app,table,initial),full)

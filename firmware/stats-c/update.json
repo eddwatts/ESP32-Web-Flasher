@@ -4,7 +4,7 @@
   "project": "stats",
   "board": "c",
   "mode": "update",
-  "new_install_prompt_erase": false,
+  "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [
     {
@@ -14,7 +14,8 @@
           "path": "update.bin",
           "offset": 65536,
           "byteLength": 1489856,
-          "sha256": "a361703b28cac2ba9a3a8183bb998734d015e28f4520278948b7e57d7c3be9a7"
+          "sha256": "a361703b28cac2ba9a3a8183bb998734d015e28f4520278948b7e57d7c3be9a7",
+          "md5": "6cfa75cb4d931bf18e73299486d840f8"
         }
       ]
     }

@@ -7,7 +7,7 @@
   <title>DIY ESP32-S3 Firmware Flasher</title>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
-  <script defer src="main.js"></script>
+  <script defer src="main.js?v=20261230-noerase"></script>
 </head>
 <body>
  <main class="layout">
@@ -21,7 +21,7 @@
    <div id="orientation-row"><label for="orientation">Screen orientation</label><select id="orientation"><option value="normal">Normal</option><option value="flipped">Rotated 180°</option></select></div>
    <h2>2. Choose the operation</h2>
    <div class="mode-grid">
-    <label class="mode"><input type="radio" name="mode" value="update" checked><span><strong>Update</strong><small>Same project and board. Intended to preserve existing settings.</small></span></label>
+    <label class="mode"><input type="radio" name="mode" value="update" checked><span><strong>Update</strong><small>Same project and board. Application only; no full-chip erase.</small></span></label>
     <label class="mode"><input type="radio" name="mode" value="full"><span><strong>Full flash</strong><small>Initial installation or recovery. May erase settings, logs and files.</small></span></label>
    </div>
    <div id="notice" class="notice" role="status"></div>
@@ -36,7 +36,7 @@
   <li>If flashing cannot connect, hold <strong>BOOT</strong> while tapping <strong>RESET</strong>, then retry.</li></ol>
   <p>Works over HTTPS with a compatible Web Serial browser (typically desktop Chrome or Edge). No PHP, account, or server-side device access is needed.</p>
   </section>
-  <footer><a href="https://github.com/eddwatts/emoji-pad">EmojiPad</a><a href="https://github.com/eddwatts/PC-Mini-IPMI">PC Mini IPMI</a><a href="https://github.com/eddwatts/PC-Stats-Display">PC Stats Display</a><a href="https://github.com/eddwatts">More projects</a><span>Firmware is selected manually; ESP32-S3 chip detection cannot identify the touchscreen or project.</span></footer>
+  <footer><a href="https://github.com/eddwatts/PC-Mini-IPMI">PC Mini IPMI</a><a href="https://github.com/eddwatts/PC-Stats-Display">PC Stats Display</a><a href="https://github.com/eddwatts">More projects</a><span>Firmware is selected manually; ESP32-S3 chip detection cannot identify the touchscreen or project.</span></footer>
  </main>
 </body>
 </html>

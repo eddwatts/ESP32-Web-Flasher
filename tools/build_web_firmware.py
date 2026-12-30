@@ -295,11 +295,13 @@ def manifest(key, ver, mode, data):
     filename = 'full.bin' if mode=='full' else ('app.bin' if ipmi else 'update.bin')
     part = dict(path=filename, offset=0 if mode=='full' else APP,
                 byteLength=len(data), sha256=sha(data))
-    if ipmi:
+    if ipmi or mode=='update':
         part['md5'] = hashlib.md5(data+b'\xff'*((-len(data))%4)).hexdigest()
+    # ESP Web Tools: false means erase silently on a new installation,
+    # NOT skip erase. Even stale UI clients must be offered the erase choice.
     result = dict(name=name,version=ver,project=project,
                   board=SUPPORTED_BOARD if ipmi else key.split('-',1)[1],
-                  mode=mode,new_install_prompt_erase=(mode=='full'),
+                  mode=mode,new_install_prompt_erase=True,
                   new_install_improv_wait_time=0,
                   builds=[dict(chipFamily='ESP32-S3',parts=[part])])
     if ipmi:

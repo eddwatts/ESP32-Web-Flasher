@@ -15,7 +15,7 @@ def manifest(board, mode, files, version=VERSION):
     if mode not in ("full", "update"):
         raise ValueError("Unsupported flash operation")
     return {"name":"PC Mini IPMI","version":version,"project":"ipmi","board":board,
-            "layout":LAYOUT,"mode":mode,"new_install_prompt_erase":mode=="full",
+            "layout":LAYOUT,"mode":mode,"new_install_prompt_erase":True,
             "builds":[{"chipFamily":"ESP32-S3","parts":[
                 {"path":name,"offset":off,"byteLength":len(data),
                  "sha256":hashlib.sha256(data).hexdigest(),

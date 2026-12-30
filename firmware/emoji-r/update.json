@@ -4,7 +4,7 @@
   "project": "emoji",
   "board": "r",
   "mode": "update",
-  "new_install_prompt_erase": false,
+  "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [
     {
@@ -14,7 +14,8 @@
           "path": "update.bin",
           "offset": 65536,
           "byteLength": 2839232,
-          "sha256": "f28b93a60d78798dda6babe95fdb70d98bc5d1b6ff619ea0d76318d7553f7591"
+          "sha256": "f28b93a60d78798dda6babe95fdb70d98bc5d1b6ff619ea0d76318d7553f7591",
+          "md5": "d58c9e8db8884c1f6d6057e64dd85bcb"
         }
       ]
     }

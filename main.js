@@ -58,9 +58,9 @@ async function render({resetAck=false,resetBoard=false}={}){
   const title=`${entry.name} · ${entry.version}`;
   const hint=p==='stats'
    ? (isFull ? 'Full installation writes a merged image. Changing from EmojiPad can destroy the previous filesystem, calibration and logs. Choose erase data when prompted if you want a completely clean install.'
-             : 'Update is ONLY for an existing PC Stats installation with the matching partition table and board variant. It writes the application at 0x10000 and does not fix missing or incompatible log partitions.')
+             : 'Update is ONLY for an existing PC Stats installation with the matching partition table and board variant. It verifies the installed partition table and writes only the application at 0x10000. No full-chip erase.')
    :p==='emoji'
-    ? (isFull?'Full installation can erase EmojiPad profiles, cached sounds, and stored macros. Back up first.':'Update is ONLY for a matching EmojiPad firmware and board; it will not convert PC Stats Display safely.')
+    ? (isFull?'Full installation can erase EmojiPad profiles, cached sounds, and stored macros. Back up first.':'Update verifies the matching EmojiPad partition table and writes only the application at 0x10000. No full-chip erase; it will not convert PC Stats Display.')
     : (isFull?'Mini IPMI full flash requires the ESP32-S3 with 4 MB flash and 2 MB QSPI PSRAM. It may reset Wi-Fi, Matter pairing, login settings and lock configuration. Never flash an unknown ESP32-S3 device just because its chip matches.':'Update verifies the ESP32-S3 has 4 MB flash, 2 MB PSRAM and the single-app layout, then writes only the application at 0x10000. Wi-Fi, login, Matter and power history are untouched.');
   ui.notice.textContent=`${title}. ${hint}`;
   ui.notice.classList.toggle('warning',isFull||p==='ipmi');
@@ -77,9 +77,18 @@ async function render({resetAck=false,resetBoard=false}={}){
   ui.status.textContent='Checking published firmware…';
   try{
     const manifest=await loadIfPresent(path);
-    if(p==='ipmi'){
-      const ipmi=await import('./ipmi-usb.mjs');
-      const files=await ipmi.loadParts(manifest,ui.board.value,selectedMode,new URL(path,location.href),entry.version);
+    if(p==='ipmi'||!isFull){
+      const base=new URL(path,location.href);
+      let flash;
+      if(p==='ipmi'){
+        const ipmi=await import('./ipmi-usb.mjs');
+        const files=await ipmi.loadParts(manifest,ui.board.value,selectedMode,base,entry.version);
+        flash=(status,log)=>ipmi.flashConnected(files,selectedMode,manifest.board,status,log);
+      }else{
+        const display=await import('./display-usb.mjs?v=20261230-noerase');
+        const payload=await display.loadDisplayUpdate(manifest,p,key.slice(p.length+1),base,entry.version);
+        flash=(status,log)=>display.flashDisplayConnected(payload,status,log);
+      }
       if(seq!==revision)return;
       if(!isFull){
         const button=document.createElement('button');button.textContent='Connect & update over USB';
@@ -92,13 +101,17 @@ async function render({resetAck=false,resetBoard=false}={}){
           const beforeUnload=e=>{e.preventDefault();e.returnValue='';};
           window.addEventListener('beforeunload',beforeUnload);
           try{
-            await ipmi.flashConnected(files,selectedMode,manifest.board,msg=>{ui.status.textContent=msg;},msg=>{log.textContent=(log.textContent+msg).slice(-6000);log.scrollTop=log.scrollHeight;});
+            await flash(msg=>{ui.status.textContent=msg;},msg=>{log.textContent=(log.textContent+msg).slice(-6000);log.scrollTop=log.scrollHeight;});
           }catch(e){ui.status.textContent='Stopped: '+e.message;console.error(e);}
           finally{controls.forEach(c=>c.disabled=false);window.removeEventListener('beforeunload',beforeUnload);working=false;button.disabled=false;}
         });
-        ui.install.replaceChildren(button,log);ui.status.textContent='Verified firmware files. Connect the matching USB device; no flash writes occur until the layout is verified and you confirm.';return;
+        ui.install.replaceChildren(button,log);ui.status.textContent='Verified firmware files. Connect the matching USB device; no full-chip erase. No flash writes occur until the layout is verified and you confirm.';return;
       }
     }
+    // Never pass an application-only image into ESP Web Tools. Its
+    // new-install policy can erase the entire flash before writing.
+    if(!isFull)throw Error('Unsafe update fallback blocked.');
+    if(manifest.new_install_prompt_erase!==true)throw Error('Full-flash manifest does not enable the erase choice.');
     const part=verifyManifest(manifest,p,selectedMode);
     const binURL=new URL(part,new URL(path,location.href));
     if(binURL.origin!==location.origin)throw Error('Firmware must be hosted alongside this site.');
@@ -107,7 +120,7 @@ async function render({resetAck=false,resetBoard=false}={}){
     if(seq!==revision)return;
     const installer=document.createElement('esp-web-install-button');
     installer.setAttribute('manifest',new URL(path,location.href).href);
-    const button=document.createElement('button');button.slot='activate';button.textContent=`Connect & ${isFull?'install':'update'} over USB`;
+    const button=document.createElement('button');button.slot='activate';button.textContent=`Connect & install over USB`;
     button.style.cssText='border:none;background:#48aaff;color:#081324;border-radius:12px;font-weight:800;font-size:1rem;padding:13px 20px;cursor:pointer';
     installer.append(button);
     ui.install.replaceChildren(installer);
