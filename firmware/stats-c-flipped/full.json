@@ -1,6 +1,6 @@
 {
   "name": "PC Stats Display",
-  "version": "0.6.3-preview.3",
+  "version": "0.6.4-preview.2",
   "project": "stats",
   "board": "c-flipped",
   "mode": "full",
@@ -14,7 +14,7 @@
           "path": "full.bin",
           "offset": 0,
           "byteLength": 4194304,
-          "sha256": "07456fda1012c9f9c3d2a1c674f762762b70c8b3978b943ed7b9df3c5246d20f"
+          "sha256": "38bd93ef352301037e8aabb9ec95db5dfc639e9cafaa2bc560152192cdd6120a"
         }
       ]
     }
