@@ -85,7 +85,7 @@ async function render({resetAck=false,resetBoard=false}={}){
         const files=await ipmi.loadParts(manifest,ui.board.value,selectedMode,base,entry.version);
         flash=(status,log)=>ipmi.flashConnected(files,selectedMode,manifest.board,status,log);
       }else{
-        const display=await import('./display-usb.mjs?v=20261230-noerase');
+        const display=await import('./display-usb.mjs?v=20261230-bootloader');
         const payload=await display.loadDisplayUpdate(manifest,p,key.slice(p.length+1),base,entry.version);
         flash=(status,log)=>display.flashDisplayConnected(payload,status,log);
       }
@@ -105,7 +105,7 @@ async function render({resetAck=false,resetBoard=false}={}){
           }catch(e){ui.status.textContent='Stopped: '+e.message;console.error(e);}
           finally{controls.forEach(c=>c.disabled=false);window.removeEventListener('beforeunload',beforeUnload);working=false;button.disabled=false;}
         });
-        ui.install.replaceChildren(button,log);ui.status.textContent='Verified firmware files. Connect the matching USB device; no full-chip erase. No flash writes occur until the layout is verified and you confirm.';return;
+        ui.install.replaceChildren(button,log);ui.status.textContent='Verified firmware files. Connect the matching USB device in bootloader mode (the COM port may change); no full-chip erase. No flash writes occur until the layout is verified and you confirm.';return;
       }
     }
     // Never pass an application-only image into ESP Web Tools. Its

@@ -1,6 +1,7 @@
 // Application-only ESP32-S3 display updates. Never use ESP Web Tools here.
 // The installed partition table must exactly match the verified full image.
 import {equal,securityCheck} from './ipmi-usb.mjs';
+import {resetVerifiedS3} from './s3-reset.mjs?v=20261230-bootloader';
 const FLASH=0x400000, APP=0x10000, END=0x310000, TABLE=0x8000, SECTOR=0x1000;
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 const sha=async b=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',b)));
@@ -107,8 +108,14 @@ export async function flashDisplayConnected(payload,status,log){
     status('Connecting to ESP32-S3 bootloader…');await loader.main();
     if(!await preserveDisplayFlash(loader,payload,status,()=>{writing=true;},confirm))return;
     complete=true;
-    await loader.after('hard_reset');
-    status('Application verified. Bootloader, settings and log partitions unchanged before reboot. Use RESET if required.');
+    status('Application verified. Requesting restart…');
+    try{
+      const result=await resetVerifiedS3(loader,port,log);
+      status('Application verified; protected partitions unchanged. '+result+' Wait for the normal display and COM port to return. If it stays in download mode, power-cycle with BOOT released.');
+    }catch(e){
+      log('Reset request failed: '+e.message+'\n');
+      status('Application verified; protected partitions unchanged. Automatic reset failed. Power-cycle with BOOT released or use esptool watchdog-reset. No need to reflash.');
+    }
   }catch(e){
     if(writing&&!complete)throw Error(e.message+' Application may be incomplete. Do not erase automatically; retry only with a matching verified update or back up and use Full flash.');
     throw e;
